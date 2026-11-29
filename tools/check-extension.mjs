@@ -23,6 +23,8 @@ const EXT = join(ROOT, 'extension');
 
 const problems = [];
 const fail = (msg) => problems.push(msg);
+const warnings = [];
+const warn = (msg) => warnings.push(msg);
 const rel = (p) => relative(ROOT, p);
 
 function walk(dir, out = []) {
@@ -74,6 +76,40 @@ if (manifest) {
   if (!war.includes('src/')) fail('web_accessible_resources src/ dosyalarını açmıyor');
 }
 
+// 1b) sürüm numarası -------------------------------------------------------
+/*
+ * Gerçek hata: uzantı kendini güncellemek için GitHub'daki manifest
+ * sürümüne bakıyor. Sürüm artmazsa "yeni sürüm yok" der ve diskteki yeni
+ * kod asla yüklenmez. Haftalarca öyle kaldı: öneri motoru dahil her şey
+ * 1.3.0 olarak yayınlandı ve hiçbir tarayıcı kendiliğinden güncellemedi.
+ * Bu yüzden extension/ içinde değişiklik varken sürüm aynı kalırsa uyarı.
+ */
+if (manifest) {
+  try {
+    const changed = execFileSync('git', ['status', '--porcelain', '--', 'extension'], {
+      cwd: ROOT,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8',
+    }).trim();
+    if (changed) {
+      const headManifest = execFileSync('git', ['show', 'HEAD:extension/manifest.json'], {
+        cwd: ROOT,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        encoding: 'utf8',
+      });
+      const headVersion = JSON.parse(headManifest).version;
+      if (headVersion === manifest.version) {
+        warn(
+          `extension/ değişti ama sürüm ${manifest.version} olarak duruyor — ` +
+            'otomatik güncelleme tetiklenmez, manifest.json içinde version artır',
+        );
+      }
+    }
+  } catch {
+    // git yok ya da depo değil: bu denetimi atla.
+  }
+}
+
 // 2) sözdizimi ------------------------------------------------------------
 for (const file of jsFiles) {
   try {
@@ -109,4 +145,5 @@ if (problems.length) {
   process.exit(1);
 }
 
+for (const w of warnings) console.warn('⚠ ' + w);
 console.log(`✓ eklenti bütün: ${jsFiles.length} js dosyası, manifest v${manifest.version}`);
