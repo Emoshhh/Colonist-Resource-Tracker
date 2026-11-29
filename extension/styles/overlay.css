@@ -353,3 +353,48 @@
   color: #8e9aa8;
   text-align: right;
 }
+
+/* ---------------------------------------------------------- öneriler */
+#colonist-tracker .ct-tips {
+  margin-top: calc(6px * var(--ct-scale));
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: calc(6px * var(--ct-scale));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--ct-scale));
+}
+
+#colonist-tracker .ct-tip {
+  padding: calc(4px * var(--ct-scale)) calc(6px * var(--ct-scale));
+  border-radius: 5px;
+  border-left: 3px solid #4a5560;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: calc(11px * var(--ct-scale));
+  line-height: 1.35;
+}
+
+/* rakip bir şey kurabiliyor / elin 7'de yanacak kadar kalabalık */
+#colonist-tracker .ct-tip-tehdit {
+  border-left-color: #ff8b7a;
+  background: rgba(255, 90, 70, 0.14);
+  color: #ffd2cb;
+}
+
+/* şu an yapılabilecek iyi hamle */
+#colonist-tracker .ct-tip-firsat {
+  border-left-color: #7fd08a;
+  background: rgba(90, 200, 120, 0.12);
+  color: #d6f2dc;
+}
+
+#colonist-tracker .ct-tip-bilgi {
+  border-left-color: #6f8ea8;
+  color: #c3cfdb;
+}
+
+#colonist-tracker .ct-tip-detail {
+  display: block;
+  margin-top: 1px;
+  font-size: calc(9px * var(--ct-scale));
+  color: #9fb0c0;
+}

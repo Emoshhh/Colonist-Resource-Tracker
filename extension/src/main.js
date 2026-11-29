@@ -6,6 +6,7 @@ import { Game } from './core/game.js';
 import { parseMessage, playersIn, avatarOf } from './core/parser.js';
 import { LogWatcher, findOwnUsername } from './dom/log-reader.js';
 import { readPlayerPanel, findPlayerPanel } from './dom/player-panel.js';
+import { dumpBoard } from './dom/board.js';
 import {
   imageToResource,
   imageToBuilding,
@@ -364,6 +365,26 @@ const overlay = new Overlay({
     scheduleRender();
   },
   onDumpFullLog: () => dumpFullLog('button'),
+  onDumpBoard: async () => {
+    const text = dumpBoard(document);
+    console.log('[colonist-tracker] tahta dökümü:\n' + text);
+    const name = `tahta_${stamp()}.txt`;
+    let saved = null;
+    try {
+      saved = await saveLogFile(name, text);
+    } catch (err) {
+      console.warn('[colonist-tracker] tahta dökümü kaydedilemedi', err);
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      /* pano yoksa konsolda duruyor */
+    }
+    overlay.flash(
+      `Tahta dökümü alındı${saved ? ` · ${saved.path}` : ' (konsolda)'} · panoya kopyalandı`,
+      6000,
+    );
+  },
   onCopyDebug: () => {
     const payload = [
       debugSummary(),

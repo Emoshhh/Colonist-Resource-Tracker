@@ -2,6 +2,7 @@
  * Canlı panel. Oyunun üstünde sabit duran, sürüklenebilir bir tablo.
  */
 
+import { advise } from '../core/advisor.js';
 import {
   RESOURCES,
   RES_LABEL,
@@ -45,13 +46,15 @@ function saveUiState(state) {
 }
 
 export class Overlay {
-  constructor({ onReset, onCopyDebug, onPickMe, onDumpFullLog } = {}) {
+  constructor({ onReset, onCopyDebug, onPickMe, onDumpFullLog, onDumpBoard } = {}) {
     this.onReset = onReset || (() => {});
     this.onCopyDebug = onCopyDebug || (() => {});
     this.onPickMe = onPickMe || (() => {});
     this.onDumpFullLog = onDumpFullLog || (() => {});
+    this.onDumpBoard = onDumpBoard || (() => {});
     this.ui = loadUiState();
     this.showRolls = this.ui.showRolls ?? true;
+    this.showTips = this.ui.showTips ?? true;
     this.size = SIZES.includes(this.ui.size) ? this.ui.size : 'm';
     this.root = null;
     this.me = null;
@@ -134,13 +137,42 @@ export class Overlay {
       });
     };
 
-    actions.append(rollsBtn, sizeBtn, resetBtn, debugBtn, fullLogBtn, minBtn);
+    const tipsBtn = el('button', 'ct-btn', '💡');
+    tipsBtn.title = 'Hamle önerilerini göster/gizle';
+    tipsBtn.onclick = () => {
+      this.showTips = !this.showTips;
+      this.ui.showTips = this.showTips;
+      this.saveUi();
+      this.tipsBox.style.display = this.showTips ? '' : 'none';
+      tipsBtn.classList.toggle('ct-btn-on', this.showTips);
+      if (this.lastReport) this.render(this.lastReport);
+    };
+    tipsBtn.classList.toggle('ct-btn-on', this.showTips);
+
+    const boardBtn = el('button', 'ct-btn', '⬡');
+    boardBtn.title = 'Tahtanın işaretlemesini dök (geliştirme için)';
+    boardBtn.onclick = () => {
+      boardBtn.classList.add('ct-btn-on');
+      Promise.resolve(this.onDumpBoard()).then(
+        () => boardBtn.classList.remove('ct-btn-on'),
+        (err) => {
+          boardBtn.classList.remove('ct-btn-on');
+          this.flash(`hata: ${(err && err.message) || err}`);
+        },
+      );
+    };
+
+    actions.append(tipsBtn, boardBtn, rollsBtn, sizeBtn, resetBtn, debugBtn, fullLogBtn, minBtn);
     header.append(title, actions);
 
     // --- gövde
     const body = el('div', 'ct-body');
     this.table = el('table', 'ct-table');
     body.appendChild(this.table);
+
+    this.tipsBox = el('div', 'ct-tips');
+    this.tipsBox.style.display = this.showTips ? '' : 'none';
+    body.appendChild(this.tipsBox);
 
     this.warn = el('div', 'ct-warn');
     this.warn.style.display = 'none';
@@ -280,6 +312,7 @@ export class Overlay {
     if (!this.root) return;
     this.lastReport = report;
     this._renderTable(report);
+    this._renderTips(report);
     this._renderRolls(report);
 
     const problems = [];
@@ -473,6 +506,44 @@ export class Overlay {
     });
 
     this.mismatches = mismatches;
+  }
+
+  /**
+   * Hamle önerileri. Motor saf fonksiyon (core/advisor.js); burada yalnız
+   * ilk birkaçı gösterilir — panelin yarısını öneri kaplarsa kimse okumaz.
+   */
+  _renderTips(report) {
+    const box = this.tipsBox;
+    box.textContent = '';
+    if (!this.showTips) return;
+
+    let tips = [];
+    try {
+      tips = advise({
+        report,
+        me: this.me,
+        income: report.income || new Map(),
+        ports: report.ports || new Map(),
+      });
+    } catch (err) {
+      console.warn('[colonist-tracker] öneri motoru hata verdi', err);
+      return;
+    }
+
+    if (!tips.length) {
+      const bos = el('div', 'ct-tip ct-tip-bilgi', 'Öneri için yeterli bilgi yok.');
+      box.appendChild(bos);
+      return;
+    }
+
+    // 5 satır: tehditler + "şimdi kurabilirsin" + takas + haydut sığsın.
+    // Daha fazlası panelin yarısını kaplıyor ve kimse okumuyor.
+    for (const tip of tips.slice(0, 5)) {
+      const row = el('div', `ct-tip ct-tip-${tip.level}`);
+      row.appendChild(el('span', 'ct-tip-text', tip.text));
+      if (tip.detail) row.appendChild(el('span', 'ct-tip-detail', tip.detail));
+      box.appendChild(row);
+    }
   }
 
   _renderRolls(report) {

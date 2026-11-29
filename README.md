@@ -181,6 +181,8 @@ senin oyundaki adını bilmesi gerekir.
 | ⟲ | Sayacı sıfırla ve log'u baştan oku |
 | ⧉ | Tanınmayan log satırlarını + ham log'u panoya kopyala |
 | ≡ | **Tüm maç kaydını al:** log'u baştan sona kaydırıp her satırı dosyaya yazar ve panoya kopyalar |
+| 💡 | Hamle önerilerini göster/gizle |
+| ⬡ | Tahtanın işaretlemesini dök (geliştirme için) |
 | – | Paneli küçült |
 
 Başlık çubuğundan sürükleyerek taşıyabilirsin; konum ve durum `localStorage`'da saklanır.
@@ -278,6 +280,50 @@ yalnız arttığı için (köy → şehir, yeni köyler) bu bir **alt sınırdı
 bu kadarını alamadı". Sonraki bir örneğe bakmak, arada o araziye şehir dikilmiş
 olabileceği için kaybı olduğundan büyük gösterirdi. O sayıdan hiç engelsiz
 örnek yoksa uydurulmaz, `N atış hesaplanamadı` diye yazılır.
+
+## Hamle önerileri (💡)
+
+Panel, takip ettiği durumdan hamle önerisi çıkarır. Motor saf bir fonksiyon
+(`core/advisor.js`), tahtaya değil **log'dan bilinenlere** bakar:
+
+| Öneri | Nereden çıkıyor |
+|-------|-----------------|
+| `Elinde N kart var — 7 gelirse …` | Kendi el sayın (8+ ise atma riski) |
+| `Şimdi kurabilirsin: …` | Kesin bilinen elin + kalan yapı taşların |
+| `Takasla X kurabilirsin: 2 Koyun → 1 Buğday` | Eksik kart + sahip olduğun liman oranı |
+| `Rakip şu an kurabilir: …` | Rakibin **garanti** eli (belirsiz kartlar ayrıca söylenir) |
+| `Haydut: 8 sayısını kapat` | Rakibin o sayıda ürettiği kart × gerçek zar olasılığı |
+| `Çalarsan Maden çal` | Rakibin bir sonraki yapısındaki **darboğaz** kaynak |
+| `Beklenen gelir: sen 1.92 · rakip 2.40` | Üretim kapasitesi × gerçek zar olasılıkları |
+
+İki tasarım kuralı:
+
+- **Yalnız kesin bilinenle öneri verilir.** Rakibin elinde "olabilecek"
+  kartlara göre tehdit uydurmak paniğe yol açar; garanti alt sınır kullanılır,
+  belirsizlik ayrıca yazılır.
+- **Zar olasılıkları gerçek olasılıklardır.** "9 az geldi, artık gelir" diye
+  oynanmaz — zar hafızasız. (Colonist'in karma sistemi bunu bozuyor olabilir;
+  elimizdeki veri henüz göstermiyor.)
+
+**Gelir tablosu nasıl çıkıyor:** tahtayı okumadan. Log her atıştan sonra kimin
+ne aldığını yazıyor; aynı sayı birkaç kez gelince oyuncunun o sayıdaki üretim
+kapasitesi ortaya çıkıyor. Gözlenen en yüksek değer alınır (haydut kapattığında
+eksik alınır, köy şehre dönünce artar ve bir daha azalmaz).
+
+**Limanlar** şimdilik takas oranından çıkarılıyor: 2:1 yaptıysan o limanın var,
+3:1 yaptıysan genel liman. Tahtadaki limanları doğrudan okumak için tahta
+ayrıştırıcısı gerekiyor (aşağıya bak).
+
+## Tahta okuyucu (yapım aşamasında)
+
+"Tüm kurallara göre en iyi hamle" için tahta gerekiyor: araziler, sayı pulları,
+limanların yeri, kimin nerede binası olduğu. Bunların hiçbiri log'da yok.
+
+`extension/src/dom/board.js` şu an **keşif** aşamasında: tahta kabını bulur,
+içindeki resimleri sınıflandırır (arazi / sayı pulu / liman) ve ham HTML'i
+döker. Panelde `⬡` düğmesi bu dökümü alır. Gerçek ayrıştırıcı, canlı bir
+oyundan alınan döküme bakılarak yazılacak — colonist class adlarına build
+hash'i eklediği için işaretlemeyi tahmin etmek yanlış olurdu.
 
 ## Panel uyarıları ne demek
 

@@ -6,6 +6,7 @@
 
 import { Tracker } from './tracker.js';
 import { COSTS, toVector } from './resources.js';
+import { emptyIncome, noteProduction, emptyPorts, notePort } from './income.js';
 
 export class Game {
   constructor(players = []) {
@@ -22,6 +23,11 @@ export class Game {
     this.unresolvedYou = 0;
     this.lastEvent = null;
     this.corrections = [];
+    // Kim hangi sayıda ne üretiyor + kimin hangi limanı var. Öneri motoru
+    // bunlara bakıyor; ikisi de yalnız log'dan çıkıyor, tahta okunmuyor.
+    this.income = new Map();
+    this.ports = new Map();
+    this.currentRoll = 0;
   }
 
   /**
@@ -136,6 +142,7 @@ export class Game {
         if (ev.total >= 2 && ev.total <= 12) {
           this.rolls[ev.total] += 1;
           this.rollCount += 1;
+          this.currentRoll = ev.total;
           if (ev.player) {
             let own = this.rollsByPlayer.get(ev.player);
             if (!own) {
@@ -153,6 +160,12 @@ export class Game {
 
       case 'gain':
         t.gain(ev.player, toVector(ev.res));
+        // Yalnız zardan gelen üretim gelir tablosuna yazılır; başlangıç
+        // kaynakları ve "yılın bereketi" kapasiteyi göstermez.
+        if (ev.reason === 'got' && this.currentRoll) {
+          this._income(ev.player);
+          noteProduction(this.income.get(ev.player), this.currentRoll, toVector(ev.res));
+        }
         break;
 
       case 'lose':
@@ -162,6 +175,9 @@ export class Game {
       case 'tradeBank':
         t.lose(ev.player, toVector(ev.gave));
         t.gain(ev.player, toVector(ev.took));
+        // Takas oranı limanı ele veriyor: 2:1 o kaynağın limanı, 3:1 genel.
+        if (!this.ports.has(ev.player)) this.ports.set(ev.player, emptyPorts());
+        notePort(this.ports.get(ev.player), ev.gave, ev.took);
         break;
 
       case 'tradePlayer':
@@ -230,6 +246,12 @@ export class Game {
     return this.tracker.desyncs.length > before;
   }
 
+  /** Oyuncunun gelir tablosunu hazırla. */
+  _income(player) {
+    if (!this.income.has(player)) this.income.set(player, emptyIncome());
+    return this.income.get(player);
+  }
+
   report() {
     const rep = this.tracker.report();
     rep.rolls = this.rolls;
@@ -241,6 +263,8 @@ export class Game {
     rep.unresolvedYou = this.unresolvedYou;
     rep.corrections = this.corrections.length;
     rep.pruned = this.tracker.pruned;
+    rep.income = this.income;
+    rep.ports = this.ports;
     return rep;
   }
 }
