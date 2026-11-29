@@ -352,3 +352,39 @@ test('boş girdide çökmez', () => {
   assert.deepEqual(bestMoves({}), { moves: [], warning: null });
   assert.deepEqual(bestMoves({ report: { players: [] }, me: 'Ben' }), { moves: [], warning: null });
 });
+
+/* ------------------------------------------------- "nereye kurayım?"
+ * "Şehir kur" tek başına işe yaramıyor. Tahtayı okuyamadığımız sürece
+ * verilebilecek en iyi cevap, en değerli SAYIYI söylemek: oyuncu tahtada
+ * o sayıyı bulup yanındaki kendi köyüne bakıyor.
+ */
+test('şehir önerisi hangi sayıya kurulacağını söyler', () => {
+  const income = new Map();
+  const t = emptyIncome();
+  noteProduction(t, 6, toVector({ ore: 2 })); // 5/36*2 = 0.28
+  noteProduction(t, 4, toVector({ grain: 1 })); // 3/36 = 0.08
+  income.set('Ben', t);
+
+  const rep = { players: [player('Ben', { grain: 2, ore: 3 }), player('R', {})] };
+  const { moves } = bestMoves({ report: rep, me: 'Ben', income });
+  assert.match(moves[0].text, /Şehir kur/);
+  assert.match(moves[0].detail, /6 sayısına değen köyünü yükselt/);
+  assert.match(moves[0].detail, /\+0\.28 kart/);
+  assert.match(moves[0].detail, /ikinci seçenek 4/);
+});
+
+test('gelir tablosu yokken şehir önerisi yine de verilir, ipucu olmadan', () => {
+  const rep = { players: [player('Ben', { grain: 2, ore: 3 }), player('R', {})] };
+  const { moves } = bestMoves({ report: rep, me: 'Ben' });
+  assert.match(moves[0].text, /Şehir kur/);
+  assert.equal(moves[0].detail, null, 'uydurma ipucu verilmemeli');
+});
+
+test('köy ve yol için de yön tarifi var', () => {
+  const rep = {
+    players: [player('Ben', { lumber: 2, brick: 2, wool: 1, grain: 1 }), player('R', {})],
+  };
+  const { moves } = bestMoves({ report: rep, me: 'Ben' });
+  const koy = moves.find((m) => /Köy kur/.test(m.text));
+  assert.match(koy.detail, /6\/8/);
+});

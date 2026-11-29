@@ -294,6 +294,41 @@ const ROBBER_KNIGHT = 60;
 const ITEM_LABEL = (item) => (item === 'devcard' ? 'Gelişim kartı' : PIECE_LABEL[item] || item);
 
 /**
+ * "Şehri nereye kurayım?" sorusuna tahtasız verilebilen en iyi cevap.
+ *
+ * Hangi köşede köyümüz olduğunu bilmiyoruz ama hangi SAYIDA ne ürettiğimizi
+ * biliyoruz. Şehir, değdiği arazilerin üretimini ikiye katladığı için en
+ * değerli sayıya değen köy yükseltilmeli. Oyuncu tahtada o sayıyı bulup
+ * yanındaki kendi köyüne bakar.
+ *
+ * Sınır: bir köy üç araziye birden değebilir, bunu tahta olmadan
+ * çözemiyoruz — o yüzden "en değerli sayı", "kesin şu köy" değil.
+ */
+function bestCitySpot(myIncome) {
+  if (!myIncome) return null;
+  const ranked = bestBlocks(myIncome, 2);
+  if (!ranked.length) return null;
+  const first = ranked[0];
+  const alt = ranked[1];
+  return (
+    `${first.roll} sayısına değen köyünü yükselt (zar başına +${first.value.toFixed(2)} kart)` +
+    (alt ? ` · ikinci seçenek ${alt.roll} (+${alt.value.toFixed(2)})` : '')
+  );
+}
+
+/** Yapıyı NEREYE kuracağına dair, tahtasız verilebilen ipucu. */
+function whereHint(item, myIncome) {
+  if (item === 'city') return bestCitySpot(myIncome);
+  if (item === 'settlement') {
+    return 'Boş köşelerden 6/8 olanı seç; yoksa 5/9. Liman köşesi de değerli.';
+  }
+  if (item === 'road') {
+    return 'Yolu, kurmak istediğin köşeye giden en kısa yönde uzat.';
+  }
+  return undefined;
+}
+
+/**
  * @returns {{moves: Array<{text:string, detail?:string, score:number}>,
  *            warning: {text:string, detail?:string}|null}}
  */
@@ -333,8 +368,13 @@ export function bestMoves({ report, me, income = new Map(), ports = new Map() } 
   }
 
   /* --- doğrudan kurulabilenler */
+  const myIncome = income.get(me);
   for (const item of affordable(mine)) {
-    moves.push({ score: MOVE_SCORE[item], text: `${ITEM_LABEL(item)} kur` });
+    moves.push({
+      score: MOVE_SCORE[item],
+      text: `${ITEM_LABEL(item)} kur`,
+      detail: whereHint(item, myIncome),
+    });
   }
 
   /* --- tek takasla kurulabilenler */
@@ -349,6 +389,7 @@ export function bestMoves({ report, me, income = new Map(), ports = new Map() } 
     moves.push({
       score: MOVE_SCORE[item] - TRADE_PENALTY * plan.trades.length,
       text: `${adim}, sonra ${ITEM_LABEL(item)} kur`,
+      detail: whereHint(item, myIncome),
     });
   }
 

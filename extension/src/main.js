@@ -349,6 +349,7 @@ const overlay = new Overlay({
     syncSig = '';
     syncHits = 0;
     gameOverSaved = false;
+    boardSaved = false;
     watcher.rescan();
     scheduleRender();
   },
@@ -366,22 +367,10 @@ const overlay = new Overlay({
   },
   onDumpFullLog: () => dumpFullLog('button'),
   onDumpBoard: async () => {
-    const text = dumpBoard(document);
-    console.log('[colonist-tracker] tahta dökümü:\n' + text);
-    const name = `tahta_${stamp()}.txt`;
-    let saved = null;
-    try {
-      saved = await saveLogFile(name, text);
-    } catch (err) {
-      console.warn('[colonist-tracker] tahta dökümü kaydedilemedi', err);
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      /* pano yoksa konsolda duruyor */
-    }
+    const { name, saved } = await saveBoardDump('button');
+    boardSaved = true;
     overlay.flash(
-      `Tahta dökümü alındı${saved ? ` · ${saved.path}` : ' (konsolda)'} · panoya kopyalandı`,
+      `Tahta dökümü alındı${saved ? ` · ${saved.path}` : ` · ${name} (konsolda)`} · panoya kopyalandı`,
       6000,
     );
   },
@@ -476,6 +465,36 @@ function panelSyncTick() {
 const GAME_OVER_RE = /\b(won|wins) the game\b/i;
 let gameOverSaved = false;
 
+/*
+ * Tahta dökümü artık kendiliğinden alınıyor.
+ *
+ * Tahtayı okuyan ayrıştırıcıyı yazabilmek için colonist'in işaretlemesini
+ * görmek gerekiyor ve bunu kullanıcının "⬡ düğmesine basmayı hatırlamasına"
+ * bağlamak işe yaramıyor. İlk zar atıldığında (tahta kesin çizilmiştir)
+ * bir kez dökülüp kayıt klasörüne yazılıyor.
+ */
+let boardSaved = false;
+
+async function saveBoardDump(why = 'auto') {
+  const text = dumpBoard(document);
+  console.log('[colonist-tracker] tahta dökümü:\n' + text);
+  const name = `tahta_${stamp()}.txt`;
+  let saved = null;
+  try {
+    saved = await saveLogFile(name, text);
+  } catch (err) {
+    console.warn('[colonist-tracker] tahta dökümü kaydedilemedi', err);
+  }
+  if (why === 'button') {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      /* pano yoksa konsolda duruyor */
+    }
+  }
+  return { name, saved, text };
+}
+
 function handleMessage(parts) {
   msgSeq += 1;
   // Mesajda geçen oyuncuları kaydet (sıra = log'da görülme sırası)
@@ -496,6 +515,16 @@ function handleMessage(parts) {
   if (game.applyEvent(event)) {
     forceSync = true;
     setTimeout(panelSyncTick, 400);
+  }
+
+  // İlk zar atıldı: tahta çizilmiş demektir, dökümü bir kez al.
+  if (!boardSaved && event && event.kind === 'roll') {
+    boardSaved = true;
+    setTimeout(() => {
+      saveBoardDump('auto').catch((err) =>
+        console.warn('[colonist-tracker] tahta dökümü alınamadı', err),
+      );
+    }, 500);
   }
 
   const text = parts
@@ -533,6 +562,7 @@ const watcher = new LogWatcher({
     syncSig = '';
     syncHits = 0;
     gameOverSaved = false;
+    boardSaved = false;
     me = resolveMe();
     overlay.setMe(me, meIsAmbiguous());
     scheduleRender();

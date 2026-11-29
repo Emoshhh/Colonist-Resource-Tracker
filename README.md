@@ -296,6 +296,15 @@ Panel karmaşık bir liste değil, **tek bir cevap** verir:
 - **İkinci hamle** yalnızca birinciye yakın değerdeyse gösterilir; "yol kur"
   gibi zayıf bir seçeneği ikinci diye yazmak asıl hamleden dikkat dağıtıyor.
 - **En fazla bir uyarı** (`⚠`) — en acil olanı.
+- Her hamlenin altında **nereye** kuracağın yazar.
+
+**"Şehri nereye kurayım?"** Tahtayı okuyamadığımız sürece verilebilecek en iyi
+cevap, en değerli **sayıyı** söylemek: hangi köşede köyün olduğunu bilmiyoruz
+ama hangi sayıda ne ürettiğini biliyoruz. Şehir, değdiği arazilerin üretimini
+ikiye katladığı için en değerli sayıya değen köy yükseltilmeli — sen tahtada o
+sayıyı bulup yanındaki kendi köyüne bakarsın. (Bir köy üç araziye birden
+değebilir; bunu tahta olmadan çözemiyoruz, o yüzden "en değerli sayı" diyoruz,
+"kesin şu köy" demiyoruz.)
 
 Hamleler puanlanarak sıralanır: şehir (100) > köy (90) > gelişim kartı (55) >
 yol (25). Takasla kurmak her takas için 18 puan ceza alır. 7 attığın anda
@@ -329,7 +338,10 @@ limanların yeri, kimin nerede binası olduğu. Bunların hiçbiri log'da yok.
 
 `extension/src/dom/board.js` şu an **keşif** aşamasında: tahta kabını bulur,
 içindeki resimleri sınıflandırır (arazi / sayı pulu / liman) ve ham HTML'i
-döker. Panelde `⬡` düğmesi bu dökümü alır. Gerçek ayrıştırıcı, canlı bir
+döker. Döküm **ilk zar atıldığında kendiliğinden** alınır ve kayıt klasörüne
+`tahta_<tarih>.txt` olarak yazılır — kullanıcının bir düğmeye basmayı
+hatırlamasına bağlamak işe yaramıyordu. Panelde `⬡` düğmesi aynı dökümü
+istediğin an alır (panoya da kopyalar). Gerçek ayrıştırıcı, canlı bir
 oyundan alınan döküme bakılarak yazılacak — colonist class adlarına build
 hash'i eklediği için işaretlemeyi tahmin etmek yanlış olurdu.
 
