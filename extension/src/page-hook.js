@@ -1,85 +1,86 @@
 /**
  * Sayfa dünyasına enjekte edilen kanca.
  *
- * NEDEN GEREKLİ: colonist tahtayı canvas'a çiziyor. Araziler, sayı pulları,
- * limanlar ve binalar DOM'da yok — dolayısıyla DOM okuyarak tahta
- * çıkarılamaz. Oyunun kendi verisi WebSocket'ten geliyor; tahtayı ancak
- * oradan öğrenebiliriz.
+ * NEDEN: colonist tahtayı canvas'a çiziyor (game-canvas 1590x911), araziler
+ * ve limanlar DOM'da hiç yok. Oyunun verisi WebSocket'ten geliyor ve İKİLİ
+ * (ilk dökümde yalnız iki el sıkışma mesajı JSON'dı, gerisi 26-101 baytlık
+ * ikili paketler). Tahtayı okumanın tek yolu bu paketleri çözmek.
  *
- * İçerik betiği sayfanın JS dünyasına erişemez (ayrı "isolated world"),
- * bu yüzden bu dosya <script> olarak sayfaya enjekte edilir ve sonuçları
- * window.postMessage ile içerik betiğine geri yollar.
+ * Bu dosya yalnız YAKALAR: baytları hex olarak biriktirir ve istendiğinde
+ * postMessage ile içerik betiğine verir. Çözme işi içerik betiğinde
+ * (core/msgpack.js) yapılıyor — orası modül olarak test edilebiliyor,
+ * burası ise sayfa açılır açılmaz çalışması gereken sade bir betik.
  *
- * ŞU AN KEŞİF MODUNDA: mesajları ayrıştırmıyor, yalnızca ne geldiğini
- * örnekliyor. Gerçek ayrıştırıcı bu örneklere bakılarak yazılacak —
- * işaretlemeyi tahmin ederek kod yazmak önceki denemede boşa gitti.
+ * Kanca hiçbir koşulda oyunu bozmamalı: her şey try/catch içinde ve
+ * trafiğe müdahale edilmiyor, sadece okunuyor.
  */
 
 (() => {
   if (window.__ctHooked) return;
   window.__ctHooked = true;
 
-  const MAX_SAMPLES = 40;
-  /** Mesaj başına saklanan en fazla karakter: döküm okunabilir kalsın. */
-  const MAX_CHARS = 4000;
+  /** İlk N mesaj her hâlükârda saklanır (el sıkışma + oyun kurulumu). */
+  const FIRST_N = 40;
+  /** Ayrıca en büyük M mesaj saklanır: tahta durumu büyük paket olmalı. */
+  const BIGGEST_M = 8;
+  /** Mesaj başına saklanan en fazla bayt. */
+  const MAX_BYTES = 8192;
 
-  const samples = [];
-  const kinds = new Map();
+  const first = [];
+  const biggest = [];
+  let total = 0;
 
-  /** Mesajın "türünü" tahmin et: JSON'sa type/action alanı, değilse ilk sözcük. */
-  function kindOf(data) {
-    if (typeof data !== 'string') return `(${typeof data})`;
-    const t = data.trim();
-    if (t.startsWith('{') || t.startsWith('[')) {
-      try {
-        const o = JSON.parse(t);
-        const first = Array.isArray(o) ? o[0] : o;
-        if (first && typeof first === 'object') {
-          for (const key of ['type', 'action', 'id', 'event', 'name']) {
-            if (first[key] !== undefined) return `${key}=${JSON.stringify(first[key])}`;
-          }
-          return Object.keys(first).slice(0, 4).join(',');
-        }
-      } catch {
-        /* JSON değil */
-      }
+  const hex = (u8, limit) => {
+    const n = Math.min(u8.length, limit);
+    let s = '';
+    for (let i = 0; i < n; i += 1) s += u8[i].toString(16).padStart(2, '0');
+    return s;
+  };
+
+  function record(dir, u8, isText, text) {
+    total += 1;
+    const item = {
+      i: total,
+      dir,
+      bytes: isText ? text.length : u8.length,
+      text: isText ? (text.length > 4000 ? text.slice(0, 4000) + '…' : text) : null,
+      hex: isText ? null : hex(u8, MAX_BYTES),
+      truncated: !isText && u8.length > MAX_BYTES,
+    };
+    if (first.length < FIRST_N) first.push(item);
+    if (!isText) {
+      biggest.push(item);
+      biggest.sort((a, b) => b.bytes - a.bytes);
+      if (biggest.length > BIGGEST_M) biggest.length = BIGGEST_M;
     }
-    return t.slice(0, 24);
-  }
-
-  /** Tahta verisi içeriyor olabilir mi? (hex / tile / port geçiyor mu) */
-  function looksLikeBoard(data) {
-    return typeof data === 'string' && /hex|tile|port|harbor|dice|resource/i.test(data);
   }
 
   function note(dir, data) {
     try {
-      const kind = kindOf(data);
-      kinds.set(kind, (kinds.get(kind) || 0) + 1);
-      // Tahta içerebilecek mesajları öncelikli sakla; gerisinden birkaç örnek.
-      const interesting = looksLikeBoard(data);
-      if (samples.length < MAX_SAMPLES && (interesting || samples.length < 10)) {
-        const text =
-          typeof data === 'string'
-            ? data
-            : `(ikili veri, ${data && data.byteLength ? data.byteLength : '?'} bayt)`;
-        samples.push({
-          dir,
-          kind,
-          interesting,
-          text: text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) + ' …(kırpıldı)' : text,
-        });
+      if (typeof data === 'string') {
+        record(dir, null, true, data);
+      } else if (data instanceof ArrayBuffer) {
+        record(dir, new Uint8Array(data), false);
+      } else if (ArrayBuffer.isView(data)) {
+        record(dir, new Uint8Array(data.buffer, data.byteOffset, data.byteLength), false);
+      } else if (typeof Blob !== 'undefined' && data instanceof Blob) {
+        // Blob eşzamanlı okunamıyor; sonucu geldiğinde kaydet.
+        data.arrayBuffer().then(
+          (buf) => record(dir, new Uint8Array(buf), false),
+          () => {},
+        );
       }
     } catch {
-      /* kanca hiçbir koşulda oyunu bozmamalı */
+      /* yok say */
     }
   }
 
   const NativeWS = window.WebSocket;
   if (NativeWS) {
-    function HookedWS(...args) {
+    const HookedWS = function (...args) {
       const ws = new NativeWS(...args);
       try {
+        // binaryType'ı değiştirmiyoruz: oyunun beklediği tip neyse o kalsın.
         ws.addEventListener('message', (ev) => note('gelen', ev.data));
         const send = ws.send.bind(ws);
         ws.send = (data) => {
@@ -90,7 +91,7 @@
         /* yok say */
       }
       return ws;
-    }
+    };
     HookedWS.prototype = NativeWS.prototype;
     for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) HookedWS[k] = NativeWS[k];
     window.WebSocket = HookedWS;
@@ -98,19 +99,18 @@
 
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || ev.data.__ct !== 'dump-request') return;
-    const lines = [
-      `WebSocket kancası: ${NativeWS ? 'kuruldu' : 'WebSocket yok'}`,
-      `görülen mesaj türleri (${kinds.size}):`,
-      ...[...kinds.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 40)
-        .map(([k, v]) => `  ${k} ×${v}`),
-      '',
-      `örnek mesajlar (${samples.length}):`,
-      ...samples.map(
-        (s, i) => `\n--- [${i}] ${s.dir}${s.interesting ? ' · tahta olabilir' : ''} · ${s.kind}\n${s.text}`,
-      ),
-    ];
-    window.postMessage({ __ct: 'dump-reply', text: lines.join('\n') }, '*');
+    // Aynı mesaj iki listede olabilir; numarasıyla tekilleştir.
+    const seen = new Set();
+    const items = [];
+    for (const it of [...first, ...biggest]) {
+      if (seen.has(it.i)) continue;
+      seen.add(it.i);
+      items.push(it);
+    }
+    items.sort((a, b) => a.i - b.i);
+    window.postMessage(
+      { __ct: 'dump-reply', hooked: Boolean(NativeWS), total, items },
+      '*',
+    );
   });
 })();

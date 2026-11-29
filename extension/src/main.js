@@ -7,6 +7,7 @@ import { parseMessage, playersIn, avatarOf } from './core/parser.js';
 import { LogWatcher, findOwnUsername } from './dom/log-reader.js';
 import { readPlayerPanel, findPlayerPanel } from './dom/player-panel.js';
 import { dumpBoard } from './dom/board.js';
+import { decodeMsgpack, fromHex, printableStrings } from './core/msgpack.js';
 import {
   imageToResource,
   imageToBuilding,
@@ -366,6 +367,7 @@ const overlay = new Overlay({
     syncHits = 0;
     gameOverSaved = false;
     boardSaved = false;
+    boardSavedAgain = false;
     watcher.rescan();
     scheduleRender();
   },
@@ -501,32 +503,77 @@ let gameOverSaved = false;
  * bir kez dökülüp kayıt klasörüne yazılıyor.
  */
 let boardSaved = false;
+let boardSavedAgain = false;
 
 /**
  * Sayfa dünyasındaki kancadan WebSocket özetini iste.
  * Cevap gelmezse (kanca yüklenmediyse) kısa sürede pes edilir.
  */
-function askPageHook(timeout = 1500) {
+function askPageHook(timeout = 2000) {
   return new Promise((resolve) => {
     let done = false;
     const onMsg = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.__ct !== 'dump-reply') return;
       done = true;
       window.removeEventListener('message', onMsg);
-      resolve(ev.data.text || '');
+      resolve(ev.data);
     };
     window.addEventListener('message', onMsg);
     window.postMessage({ __ct: 'dump-request' }, '*');
     setTimeout(() => {
       if (done) return;
       window.removeEventListener('message', onMsg);
-      resolve('(sayfa kancasından cevap gelmedi)');
+      resolve(null);
     }, timeout);
   });
 }
 
+/**
+ * Kancadan gelen ham mesajları okunur hale getir.
+ *
+ * Her ikili mesaj önce MessagePack olarak çözülmeye çalışılır (en yaygın
+ * aday). Olmazsa hex ve içindeki okunabilir metin parçaları yazılır —
+ * alan adları düz metin durursa format oradan tanınır.
+ */
+function formatWsDump(reply) {
+  if (!reply) return '(sayfa kancasından cevap gelmedi — kanca yüklenmemiş olabilir)';
+  const lines = [
+    `kanca: ${reply.hooked ? 'kuruldu' : 'WebSocket bulunamadı'}`,
+    `toplam mesaj: ${reply.total} · dökülen: ${reply.items.length}`,
+  ];
+
+  let decoded = 0;
+  for (const it of reply.items) {
+    lines.push('');
+    lines.push(`--- [${it.i}] ${it.dir} · ${it.bytes} bayt${it.truncated ? ' (kırpıldı)' : ''}`);
+    if (it.text !== null && it.text !== undefined) {
+      lines.push(it.text);
+      continue;
+    }
+    const bytes = fromHex(it.hex || '');
+    const res = decodeMsgpack(bytes);
+    if (res.ok) {
+      decoded += 1;
+      let json;
+      try {
+        json = JSON.stringify(res.value, (k, v) => (typeof v === 'bigint' ? String(v) : v));
+      } catch {
+        json = '(JSON\'a çevrilemedi)';
+      }
+      lines.push('msgpack: ' + (json.length > 6000 ? json.slice(0, 6000) + '…' : json));
+    } else {
+      lines.push(`msgpack değil (${res.error})`);
+      const strs = printableStrings(bytes);
+      if (strs.length) lines.push('metin parçaları: ' + strs.join(' | '));
+      lines.push('hex: ' + (it.hex || '').slice(0, 2000));
+    }
+  }
+  lines.splice(2, 0, `msgpack olarak çözülen: ${decoded}/${reply.items.filter((i) => i.hex).length}`);
+  return lines.join('\n');
+}
+
 async function saveBoardDump(why = 'auto') {
-  const ws = await askPageHook();
+  const ws = formatWsDump(await askPageHook());
   const text =
     `# colonist tahta dökümü — ${new Date().toLocaleString('tr-TR')}\n` +
     `# uzantı sürümü: ${extVersion()}\n` +
@@ -535,7 +582,7 @@ async function saveBoardDump(why = 'auto') {
     '\n\n=================== WebSocket (sayfa kancası) ===================\n' +
     ws;
   console.log('[colonist-tracker] tahta dökümü:\n' + text);
-  const name = `tahta_${stamp()}.txt`;
+  const name = `tahta${why === 'auto2' ? '2' : ''}_${stamp()}.txt`;
   let saved = null;
   try {
     saved = await saveLogFile(name, text);
@@ -574,6 +621,21 @@ function handleMessage(parts) {
     setTimeout(panelSyncTick, 400);
   }
 
+  /*
+   * İkinci döküm: ilk zar atıldığında. Tahta verisi kurulumdan sonra
+   * ayrı bir pakette geliyor olabilir; iki anlık görüntü almak keşif
+   * aşamasında iki katı şans demek. Protokol çözülünce tek döküme
+   * dönülecek.
+   */
+  if (boardSaved && !boardSavedAgain && event && event.kind === 'roll') {
+    boardSavedAgain = true;
+    setTimeout(() => {
+      saveBoardDump('auto2').catch((err) =>
+        console.warn('[colonist-tracker] ikinci tahta dökümü alınamadı', err),
+      );
+    }, 500);
+  }
+
   const text = parts
     .filter((p) => p.t === 'text')
     .map((p) => p.v)
@@ -610,6 +672,7 @@ const watcher = new LogWatcher({
     syncHits = 0;
     gameOverSaved = false;
     boardSaved = false;
+    boardSavedAgain = false;
     me = resolveMe();
     overlay.setMe(me, meIsAmbiguous());
     scheduleRender();
