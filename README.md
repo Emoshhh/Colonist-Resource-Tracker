@@ -283,32 +283,40 @@ olabileceği için kaybı olduğundan büyük gösterirdi. O sayıdan hiç engel
 
 ## Hamle önerileri (💡)
 
-Panel, takip ettiği durumdan hamle önerisi çıkarır. Motor saf bir fonksiyon
-(`core/advisor.js`), tahtaya değil **log'dan bilinenlere** bakar:
+Panel karmaşık bir liste değil, **tek bir cevap** verir:
 
-| Öneri | Nereden çıkıyor |
-|-------|-----------------|
-| `Elinde N kart var — 7 gelirse …` | Kendi el sayın (8+ ise atma riski) |
-| `Şimdi kurabilirsin: …` | Kesin bilinen elin + kalan yapı taşların |
-| `Takasla X kurabilirsin: 2 Koyun → 1 Buğday` | Eksik kart + sahip olduğun liman oranı |
-| `Rakip şu an kurabilir: …` | Rakibin **garanti** eli (belirsiz kartlar ayrıca söylenir) |
-| `Haydut: 8 sayısını kapat` | Rakibin o sayıda ürettiği kart × gerçek zar olasılığı |
-| `Çalarsan Maden çal` | Rakibin bir sonraki yapısındaki **darboğaz** kaynak |
-| `Beklenen gelir: sen 1.92 · rakip 2.40` | Üretim kapasitesi × gerçek zar olasılıkları |
+```
+➤ 2 Koyun → 1 Buğday, sonra Şehir kur
+2. 2 Koyun → 1 Tuğla, sonra Köy kur
+⚠ Teja25 şehir kurabilir
+   2 kartı bilinmiyor, fazlası olabilir
+```
 
-İki tasarım kuralı:
+- **En iyi hamle** (`➤`) — her zaman tek satır.
+- **İkinci hamle** yalnızca birinciye yakın değerdeyse gösterilir; "yol kur"
+  gibi zayıf bir seçeneği ikinci diye yazmak asıl hamleden dikkat dağıtıyor.
+- **En fazla bir uyarı** (`⚠`) — en acil olanı.
 
-- **Yalnız kesin bilinenle öneri verilir.** Rakibin elinde "olabilecek"
-  kartlara göre tehdit uydurmak paniğe yol açar; garanti alt sınır kullanılır,
-  belirsizlik ayrıca yazılır.
-- **Zar olasılıkları gerçek olasılıklardır.** "9 az geldi, artık gelir" diye
-  oynanmaz — zar hafızasız. (Colonist'in karma sistemi bunu bozuyor olabilir;
-  elimizdeki veri henüz göstermiyor.)
+Hamleler puanlanarak sıralanır: şehir (100) > köy (90) > gelişim kartı (55) >
+yol (25). Takasla kurmak her takas için 18 puan ceza alır. 7 attığın anda
+haydut hamlesi 200 puandır — o bir seçim değil, zorunlu hamle ve turda
+inşadan önce gelir. Şövalye elindeyken ise isteğe bağlı sayılır (60) ve
+şehir/köy kurmanın önüne geçmez.
+
+Uyarı sırası: (1) 7 geldi ve elin kalabalık — hangi kartları atacağın,
+(2) rakip şehir/köy kurabilir, (3) elin kalabalık ama 7 henüz gelmedi.
+
+Hepsi **yalnız kesin bilinenden** çıkar; rakibin elinde "olabilecek"
+kartlara göre tehdit uydurmak yanlış oynatır, belirsizlik ayrıca yazılır.
+Zar olasılıkları **gerçek** olasılıklardır — "9 az geldi, artık gelir" diye
+oynanmaz.
 
 **Gelir tablosu nasıl çıkıyor:** tahtayı okumadan. Log her atıştan sonra kimin
 ne aldığını yazıyor; aynı sayı birkaç kez gelince oyuncunun o sayıdaki üretim
 kapasitesi ortaya çıkıyor. Gözlenen en yüksek değer alınır (haydut kapattığında
-eksik alınır, köy şehre dönünce artar ve bir daha azalmaz).
+eksik alınır, köy şehre dönünce artar ve bir daha azalmaz). Haydut önerisi
+bundan çıkıyor: `kapasite × gerçek zar olasılığı` = o sayıyı kapatmanın
+zar başına kaç karta mal olduğu.
 
 **Limanlar** şimdilik takas oranından çıkarılıyor: 2:1 yaptıysan o limanın var,
 3:1 yaptıysan genel liman. Tahtadaki limanları doğrudan okumak için tahta

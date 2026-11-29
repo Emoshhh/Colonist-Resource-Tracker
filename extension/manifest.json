@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Colonist Kaynak Takibi",
   "description": "colonist.io oyun log'unu okuyarak rakiplerin elindeki kaynakları canlı takip eder.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "permissions": [
     "downloads",
     "alarms",

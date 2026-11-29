@@ -2,7 +2,7 @@
  * Canlı panel. Oyunun üstünde sabit duran, sürüklenebilir bir tablo.
  */
 
-import { advise } from '../core/advisor.js';
+import { bestMoves } from '../core/advisor.js';
 import {
   RESOURCES,
   RES_LABEL,
@@ -517,9 +517,9 @@ export class Overlay {
     box.textContent = '';
     if (!this.showTips) return;
 
-    let tips = [];
+    let result = { moves: [], warning: null };
     try {
-      tips = advise({
+      result = bestMoves({
         report,
         me: this.me,
         income: report.income || new Map(),
@@ -530,18 +530,23 @@ export class Overlay {
       return;
     }
 
-    if (!tips.length) {
-      const bos = el('div', 'ct-tip ct-tip-bilgi', 'Öneri için yeterli bilgi yok.');
-      box.appendChild(bos);
+    const { moves, warning } = result;
+    if (!moves.length && !warning) {
+      box.appendChild(el('div', 'ct-tip ct-tip-bilgi', 'Şimdilik yapılacak bir şey yok.'));
       return;
     }
 
-    // 5 satır: tehditler + "şimdi kurabilirsin" + takas + haydut sığsın.
-    // Daha fazlası panelin yarısını kaplıyor ve kimse okumuyor.
-    for (const tip of tips.slice(0, 5)) {
-      const row = el('div', `ct-tip ct-tip-${tip.level}`);
-      row.appendChild(el('span', 'ct-tip-text', tip.text));
-      if (tip.detail) row.appendChild(el('span', 'ct-tip-detail', tip.detail));
+    moves.forEach((m, i) => {
+      const row = el('div', `ct-tip ct-tip-firsat${i ? ' ct-tip-alt' : ''}`);
+      row.appendChild(el('span', 'ct-tip-text', `${i ? '2.' : '➤'} ${m.text}`));
+      if (m.detail) row.appendChild(el('span', 'ct-tip-detail', m.detail));
+      box.appendChild(row);
+    });
+
+    if (warning) {
+      const row = el('div', 'ct-tip ct-tip-tehdit');
+      row.appendChild(el('span', 'ct-tip-text', `⚠ ${warning.text}`));
+      if (warning.detail) row.appendChild(el('span', 'ct-tip-detail', warning.detail));
       box.appendChild(row);
     }
   }

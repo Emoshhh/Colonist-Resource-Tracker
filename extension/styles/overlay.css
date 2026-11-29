@@ -398,3 +398,12 @@
   font-size: calc(9px * var(--ct-scale));
   color: #9fb0c0;
 }
+
+/* ikinci hamle: birinciden daha sönük, dikkati dağıtmasın */
+#colonist-tracker .ct-tip-alt {
+  opacity: 0.72;
+}
+
+#colonist-tracker .ct-tip-text {
+  font-weight: 600;
+}

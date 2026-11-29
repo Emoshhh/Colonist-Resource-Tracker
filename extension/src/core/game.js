@@ -265,6 +265,9 @@ export class Game {
     rep.pruned = this.tracker.pruned;
     rep.income = this.income;
     rep.ports = this.ports;
+    // Son olay: öneri motoru "şu an 7 attın, haydudu şuraya koy" gibi
+    // duruma bağlı hamleleri ancak bununla verebiliyor.
+    rep.lastEvent = this.lastEvent;
     return rep;
   }
 }

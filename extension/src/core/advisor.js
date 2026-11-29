@@ -270,3 +270,139 @@ export function advise({ report, me, income = new Map(), ports = new Map() } = {
   out.sort((a, b) => (LEVEL_RANK[b.level] || 0) - (LEVEL_RANK[a.level] || 0));
   return out;
 }
+
+/* ------------------------------------------------------------------------
+ * Sadeleştirilmiş arayüz: tek bir "en iyi hamle" (gerekirse ikincisi) ve
+ * en fazla BİR uyarı.
+ *
+ * Gerekçe: beş satırlık öneri listesi oyun sırasında okunmuyor. Oyuncunun
+ * ihtiyacı "şimdi ne yapayım" ve "neyi kaçırıyorum" — ikisi de tek satır.
+ * ---------------------------------------------------------------------- */
+
+/** Yapıların kabaca değeri. Şehir en üstte: üretimi ikiye katlar + 1 ZP. */
+const MOVE_SCORE = { city: 100, settlement: 90, devcard: 55, road: 25 };
+/** Takasla kurmak aynı yapıyı daha pahalıya getirir; biraz ceza. */
+const TRADE_PENALTY = 18;
+/*
+ * Haydut: 7 attığında bu bir SEÇİM değil, zorunlu hamle — turda inşadan
+ * önce geliyor, o yüzden her şeyin üstünde. Şövalye elindeyken ise
+ * isteğe bağlı: şehir/köy kurmanın önüne geçmemeli.
+ */
+const ROBBER_FORCED = 200;
+const ROBBER_KNIGHT = 60;
+
+const ITEM_LABEL = (item) => (item === 'devcard' ? 'Gelişim kartı' : PIECE_LABEL[item] || item);
+
+/**
+ * @returns {{moves: Array<{text:string, detail?:string, score:number}>,
+ *            warning: {text:string, detail?:string}|null}}
+ */
+export function bestMoves({ report, me, income = new Map(), ports = new Map() } = {}) {
+  const empty = { moves: [], warning: null };
+  if (!report || !report.players || !report.players.length) return empty;
+
+  const mine = report.players.find((p) => p.name === me);
+  if (!mine) return empty;
+  const rivals = report.players.filter((p) => p.name !== me);
+  const myHand = certainHand(mine);
+  const myPorts = ports.get(me);
+  const pieces = mine.pieces || {};
+  const moves = [];
+
+  /* --- haydut: yalnız 7 attığımız anda ya da şövalyemiz varken anlamlı */
+  const ev = report.lastEvent;
+  const justRolledSeven = ev && ev.kind === 'roll' && ev.total === 7 && ev.player === me;
+  if (justRolledSeven || mine.devCards > 0) {
+    for (const rival of rivals) {
+      const table = income.get(rival.name);
+      const { blocks, steal } = robberAdvice(rival, table || null);
+      if (!blocks.length && !steal) continue;
+      const b = blocks[0];
+      const parts = [];
+      if (b) parts.push(`${b.roll} sayısını kapat`);
+      if (steal) parts.push(`${RES_LABEL[steal]} çal`);
+      moves.push({
+        score: justRolledSeven ? ROBBER_FORCED : ROBBER_KNIGHT,
+        text: `Haydut: ${parts.join(', ')}`,
+        detail: b
+          ? `${rival.name} ${b.roll}'de ${b.cards} kart alıyor (zar başına ${b.value.toFixed(2)})`
+          : `${rival.name}'in bir sonraki yapısında lazım`,
+      });
+      break;
+    }
+  }
+
+  /* --- doğrudan kurulabilenler */
+  for (const item of affordable(mine)) {
+    moves.push({ score: MOVE_SCORE[item], text: `${ITEM_LABEL(item)} kur` });
+  }
+
+  /* --- tek takasla kurulabilenler */
+  for (const item of ['city', 'settlement', 'devcard', 'road']) {
+    if (moves.some((m) => m.text.startsWith(ITEM_LABEL(item)))) continue;
+    if (item !== 'devcard' && pieces[item] === 0) continue;
+    const plan = tradePlan(myHand, COSTS[item], myPorts);
+    if (plan.ready || !plan.trades || !plan.trades.length || plan.trades.length > 2) continue;
+    const adim = plan.trades
+      .map((t) => `${t.count} ${RES_LABEL[t.give]} -> 1 ${RES_LABEL[t.take]}`)
+      .join(' + ');
+    moves.push({
+      score: MOVE_SCORE[item] - TRADE_PENALTY * plan.trades.length,
+      text: `${adim}, sonra ${ITEM_LABEL(item)} kur`,
+    });
+  }
+
+  moves.sort((a, b) => b.score - a.score);
+  // İkinciyi ancak birinciye yakınsa göster; "yol kur" gibi zayıf bir
+  // hamleyi ikinci diye yazmak dikkati asıl hamleden dağıtıyor.
+  const top = moves.slice(0, 1);
+  if (moves[1] && moves[1].score >= moves[0].score * 0.7) top.push(moves[1]);
+
+  return { moves: top, warning: pickWarning({ mine, rivals, myHand, report }) };
+}
+
+/** En fazla bir uyarı: en ciddi olanı. */
+function pickWarning({ mine, rivals, myHand, report }) {
+  const hand = mine.totalMax;
+  const ev = report.lastEvent;
+  const sevenNow = ev && ev.kind === 'roll' && ev.total === 7;
+
+  // 1) Şu anda 7 atıldı ve elin kalabalık: hangi kartları atacağın önemli.
+  if (sevenNow && hand >= 8) {
+    const at = [...RESOURCES]
+      .map((res, i) => ({ res, n: myHand[i] }))
+      .sort((a, b) => b.n - a.n)
+      .filter((x) => x.n > 0)
+      .slice(0, 2)
+      .map((x) => RES_LABEL[x.res])
+      .join(' / ');
+    return {
+      text: `7 geldi — ${Math.floor(hand / 2)} kart atacaksın`,
+      detail: at ? `Fazlandan at: ${at}` : undefined,
+    };
+  }
+
+  // 2) Rakip şehir/köy kurabilir durumda: en ağır tehdit.
+  for (const rival of rivals) {
+    const hand2 = certainHand(rival);
+    for (const item of ['city', 'settlement']) {
+      if ((rival.pieces || {})[item] === 0) continue;
+      if (missingFor(hand2, COSTS[item]).total === 0) {
+        return {
+          text: `${rival.name} ${ITEM_LABEL(item).toLowerCase()} kurabilir`,
+          detail: rival.unknown ? `${rival.unknown} kartı bilinmiyor, fazlası olabilir` : undefined,
+        };
+      }
+    }
+  }
+
+  // 3) Elin kalabalık ama 7 henüz gelmedi.
+  if (hand >= 8) {
+    return {
+      text: `Elinde ${hand} kart — 7 gelirse yarısı gider`,
+      detail: `7 olasılığı %${Math.round(DICE_PROB[7] * 100)}`,
+    };
+  }
+
+  return null;
+}

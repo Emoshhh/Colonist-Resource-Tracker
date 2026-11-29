@@ -266,3 +266,89 @@ test('hiç kart tutmayan rakipte çalma önerisi çıkmaz', () => {
   const rep = { players: [player('Ben', {}), player('Rakip', {})] };
   assert.ok(!advise({ report: rep, me: 'Ben' }).some((t) => /çal/.test(t.text)));
 });
+
+/* ======================================================= sade arayüz
+ * bestMoves(): tek "en iyi hamle" (gerekirse ikincisi) + en fazla bir
+ * uyarı. Buradaki testlerin derdi SIRALAMA: yanlış hamleyi en üste
+ * koymak, hiç öneri vermemekten kötü.
+ */
+import { bestMoves } from '../extension/src/core/advisor.js';
+
+test('şehir her zaman köyün önünde önerilir', () => {
+  const rep = {
+    players: [player('Ben', { lumber: 1, brick: 1, wool: 1, grain: 3, ore: 3 }), player('R', {})],
+  };
+  const { moves } = bestMoves({ report: rep, me: 'Ben' });
+  assert.match(moves[0].text, /Şehir kur/);
+  assert.ok(moves.length <= 2, 'en fazla iki hamle');
+  if (moves[1]) assert.match(moves[1].text, /Köy kur/);
+});
+
+test('zayıf ikinci hamle gösterilmez', () => {
+  // Şehir (100) + yol (25): yol çok geride, tek hamle kalmalı.
+  const rep = { players: [player('Ben', { lumber: 1, brick: 1, grain: 2, ore: 3 }), player('R', {})] };
+  const { moves } = bestMoves({ report: rep, me: 'Ben' });
+  assert.equal(moves.length, 1);
+  assert.match(moves[0].text, /Şehir kur/);
+});
+
+test('hiçbir şey kurulamıyorsa takas hamlesi önerilir', () => {
+  const rep = { players: [player('Ben', { wool: 4, grain: 1, ore: 3 }), player('R', {})] };
+  const { moves } = bestMoves({ report: rep, me: 'Ben' });
+  assert.equal(moves.length >= 1, true);
+  assert.match(moves[0].text, /4 Koyun -> 1 Buğday, sonra Şehir kur/);
+});
+
+test('7 attığımız anda haydut en iyi hamle olur', () => {
+  const income = new Map();
+  const t = emptyIncome();
+  noteProduction(t, 8, toVector({ ore: 3 }));
+  income.set('R', t);
+  const rep = {
+    players: [player('Ben', { grain: 2, ore: 3 }), player('R', { ore: 2, grain: 2 })],
+    lastEvent: { kind: 'roll', total: 7, player: 'Ben' },
+  };
+  const { moves } = bestMoves({ report: rep, me: 'Ben', income });
+  assert.match(moves[0].text, /^Haydut:/);
+  assert.match(moves[0].text, /8 sayısını kapat/);
+});
+
+test('7 atılmadıysa ve şövalye yoksa haydut önerilmez', () => {
+  const income = new Map();
+  const t = emptyIncome();
+  noteProduction(t, 8, toVector({ ore: 3 }));
+  income.set('R', t);
+  const rep = { players: [player('Ben', { grain: 2, ore: 3 }), player('R', { ore: 1 })] };
+  const { moves } = bestMoves({ report: rep, me: 'Ben', income });
+  assert.ok(!moves.some((m) => /Haydut/.test(m.text)));
+});
+
+test('7 geldiğinde uyarı ne atacağını söyler', () => {
+  const rep = {
+    players: [player('Ben', { wool: 6, grain: 3 }), player('R', {})],
+    lastEvent: { kind: 'roll', total: 7, player: 'R' },
+  };
+  const { warning } = bestMoves({ report: rep, me: 'Ben' });
+  assert.match(warning.text, /7 geldi/);
+  assert.match(warning.text, /4 kart atacaksın/);
+  assert.match(warning.detail, /Koyun/);
+});
+
+test('uyarı tek: rakip tehdidi 7 riskinin önüne geçmez', () => {
+  // Hem elim kalabalık hem rakip şehir kurabilir; 7 henüz gelmedi.
+  const rep = {
+    players: [player('Ben', { wool: 5, grain: 4 }), player('R', { grain: 2, ore: 3 })],
+  };
+  const { warning } = bestMoves({ report: rep, me: 'Ben' });
+  assert.match(warning.text, /R şehir kurabilir/, 'rakip tehdidi daha acil');
+});
+
+test('sakin durumda uyarı yok', () => {
+  const rep = { players: [player('Ben', { wool: 2 }), player('R', { wool: 1 })] };
+  assert.equal(bestMoves({ report: rep, me: 'Ben' }).warning, null);
+});
+
+test('boş girdide çökmez', () => {
+  assert.deepEqual(bestMoves({}), { moves: [], warning: null });
+  assert.deepEqual(bestMoves({ report: { players: [] }, me: 'Ben' }), { moves: [], warning: null });
+});
