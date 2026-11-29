@@ -445,6 +445,17 @@ function applyPanelSync(rows) {
 
 function panelSyncTick() {
   const rows = refreshPanel();
+  // Tahta dökümünü OYUN BAŞINDA al. Önceden ilk zarda alınıyordu ama
+  // kurulum (ilk köy/yol yerleştirme) zardan önce oluyor ve asıl yardım
+  // orada gerekiyor; o anda döküm hiç alınmamış oluyordu.
+  if (!boardSaved && rows.length) {
+    boardSaved = true;
+    setTimeout(() => {
+      saveBoardDump('auto').catch((err) =>
+        console.warn('[colonist-tracker] tahta dökümü alınamadı', err),
+      );
+    }, 1500);
+  }
   if (!rows.length) {
     syncSig = '';
     syncHits = 0;
@@ -491,12 +502,38 @@ let gameOverSaved = false;
  */
 let boardSaved = false;
 
+/**
+ * Sayfa dünyasındaki kancadan WebSocket özetini iste.
+ * Cevap gelmezse (kanca yüklenmediyse) kısa sürede pes edilir.
+ */
+function askPageHook(timeout = 1500) {
+  return new Promise((resolve) => {
+    let done = false;
+    const onMsg = (ev) => {
+      if (ev.source !== window || !ev.data || ev.data.__ct !== 'dump-reply') return;
+      done = true;
+      window.removeEventListener('message', onMsg);
+      resolve(ev.data.text || '');
+    };
+    window.addEventListener('message', onMsg);
+    window.postMessage({ __ct: 'dump-request' }, '*');
+    setTimeout(() => {
+      if (done) return;
+      window.removeEventListener('message', onMsg);
+      resolve('(sayfa kancasından cevap gelmedi)');
+    }, timeout);
+  });
+}
+
 async function saveBoardDump(why = 'auto') {
+  const ws = await askPageHook();
   const text =
     `# colonist tahta dökümü — ${new Date().toLocaleString('tr-TR')}\n` +
     `# uzantı sürümü: ${extVersion()}\n` +
     `# adres: ${location.href}\n\n` +
-    dumpBoard(document);
+    dumpBoard(document) +
+    '\n\n=================== WebSocket (sayfa kancası) ===================\n' +
+    ws;
   console.log('[colonist-tracker] tahta dökümü:\n' + text);
   const name = `tahta_${stamp()}.txt`;
   let saved = null;
@@ -535,16 +572,6 @@ function handleMessage(parts) {
   if (game.applyEvent(event)) {
     forceSync = true;
     setTimeout(panelSyncTick, 400);
-  }
-
-  // İlk zar atıldı: tahta çizilmiş demektir, dökümü bir kez al.
-  if (!boardSaved && event && event.kind === 'roll') {
-    boardSaved = true;
-    setTimeout(() => {
-      saveBoardDump('auto').catch((err) =>
-        console.warn('[colonist-tracker] tahta dökümü alınamadı', err),
-      );
-    }, 500);
   }
 
   const text = parts

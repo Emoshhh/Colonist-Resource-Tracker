@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Colonist Kaynak Takibi",
   "description": "colonist.io oyun log'unu okuyarak rakiplerin elindeki kaynakları canlı takip eder.",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "permissions": [
     "downloads",
     "alarms",
@@ -26,7 +26,7 @@
       "css": [
         "styles/overlay.css"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ],
   "web_accessible_resources": [
