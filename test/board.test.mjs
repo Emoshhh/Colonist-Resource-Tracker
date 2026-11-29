@@ -73,3 +73,19 @@ test('tahta yoksa çökmez', () => {
   assert.equal(findBoardElement(doc), null);
   assert.match(dumpBoard(doc), /bulunamadı/);
 });
+
+test('tahta bulunamazsa teşhis döker, sadece "bulunamadı" demez', () => {
+  const doc = asDocument(
+    parseHtml(
+      '<div class="app">' +
+        '<canvas id="game" class="board-canvas" width="1200" height="800"></canvas>' +
+        `<img src="${CDN}/card_lumber.svg">` +
+        '</div>',
+    ),
+  );
+  const out = dumpBoard(doc);
+  assert.match(out, /canvas sayısı: 1/);
+  assert.match(out, /board-canvas/);
+  assert.match(out, /canvas\/WebGL ile çiziliyorsa DOM'dan okunamaz/);
+  assert.match(out, /card_lumber ×1/);
+});

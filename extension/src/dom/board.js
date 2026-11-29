@@ -134,7 +134,7 @@ export function findBoardElement(root = document) {
  */
 export function dumpBoard(root = document) {
   const el = findBoardElement(root);
-  if (!el) return 'tahta elemanı bulunamadı';
+  if (!el) return diagnose(root);
 
   const names = imagesIn(el, 2000);
   const tiles = [];
@@ -189,4 +189,67 @@ export function dumpBoard(root = document) {
     '\n' +
     (html.length > LIMIT ? html.slice(0, LIMIT) + `\n…(${html.length} karakterden kırpıldı)` : html)
   );
+}
+
+/**
+ * Tahta bulunamadığında ne olduğunu ANLAT.
+ *
+ * İlk sürüm sadece "bulunamadı" diyordu; bu hiçbir işe yaramadı. Tahta
+ * ekranda görünüyorsa ama DOM'da arazi resmi yoksa büyük ihtimalle
+ * canvas'a çiziliyor demektir — o zaman DOM okumak hiç çalışmaz ve
+ * bambaşka bir yol gerekir. Bunu ayırt edebilmek için sayfadaki
+ * canvas'ları, en büyük kapları ve rastlanan resim adlarını döküyoruz.
+ */
+function diagnose(root) {
+  const body = root.body || root;
+  const lines = ['tahta elemanı bulunamadı — sayfanın durumu:', ''];
+
+  const canvases = [];
+  const names = new Map();
+  let nodes = 0;
+  for (const n of descendants(body, 20000)) {
+    nodes += 1;
+    if (n.tagName === 'CANVAS') {
+      canvases.push(
+        `<canvas id="${n.id || ''}" class="${n.className || ''}" ` +
+          `width=${n.getAttribute ? n.getAttribute('width') : '?'} ` +
+          `height=${n.getAttribute ? n.getAttribute('height') : '?'}>`,
+      );
+    }
+    if (n.tagName === 'IMG') {
+      const nm = normalizeImageName(n.getAttribute && n.getAttribute('src'));
+      if (nm) names.set(nm, (names.get(nm) || 0) + 1);
+    }
+    const bg = n.style && n.style.backgroundImage;
+    if (bg) {
+      const m = bg.match(/url\(["']?(.*?)["']?\)/);
+      if (m) {
+        const nm = normalizeImageName(m[1]);
+        if (nm) names.set(nm, (names.get(nm) || 0) + 1);
+      }
+    }
+  }
+
+  lines.push(`toplam DOM düğümü: ${nodes}`);
+  lines.push(`canvas sayısı: ${canvases.length}`);
+  for (const c of canvases.slice(0, 10)) lines.push('  ' + c);
+  if (canvases.length) {
+    lines.push('');
+    lines.push('  >> Tahta canvas/WebGL ile çiziliyorsa DOM\'dan okunamaz.');
+  }
+
+  lines.push('');
+  lines.push(`sayfadaki farklı resim adı: ${names.size}`);
+  const top = [...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60);
+  for (const [k, v] of top) lines.push(`  ${k} ×${v}`);
+
+  lines.push('');
+  lines.push('body alt elemanları:');
+  for (const c of (body.children || [])) {
+    lines.push(
+      `  <${String(c.tagName).toLowerCase()} id="${c.id || ''}" class="${c.className || ''}"> ` +
+        `(${countDescendants(c, 50000)} düğüm)`,
+    );
+  }
+  return lines.join('\n');
 }
