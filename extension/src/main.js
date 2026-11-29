@@ -234,6 +234,21 @@ function panelHtml() {
 
 /* ------------------------------------------------------------------ kayıt */
 
+/**
+ * Yüklü uzantı sürümü.
+ *
+ * Her döküm ve kaydın başına yazılıyor: kullanıcıdan gelen dosyaya bakıp
+ * "bu hangi sürümden çıktı" diye tahmin etmek zorunda kalmamak için.
+ * Eski sürümden gelen bir döküme bakıp kodda hata aramak vakit kaybı.
+ */
+function extVersion() {
+  try {
+    return chrome.runtime.getManifest().version;
+  } catch {
+    return 'bilinmiyor';
+  }
+}
+
 function stamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return (
@@ -253,6 +268,7 @@ function fullLogText(scan) {
   const rep = game.report();
   const head = [
     `# colonist maç kaydı — ${new Date().toLocaleString('tr-TR')}`,
+    `# uzantı sürümü: ${extVersion()}`,
     `# oyuncular: ${game.players.join(', ') || '(bilinmiyor)'}`,
     `# ben: ${me || '(çözülemedi)'}`,
     `# satır: ${scan.rows.length}` +
@@ -476,7 +492,11 @@ let gameOverSaved = false;
 let boardSaved = false;
 
 async function saveBoardDump(why = 'auto') {
-  const text = dumpBoard(document);
+  const text =
+    `# colonist tahta dökümü — ${new Date().toLocaleString('tr-TR')}\n` +
+    `# uzantı sürümü: ${extVersion()}\n` +
+    `# adres: ${location.href}\n\n` +
+    dumpBoard(document);
   console.log('[colonist-tracker] tahta dökümü:\n' + text);
   const name = `tahta_${stamp()}.txt`;
   let saved = null;

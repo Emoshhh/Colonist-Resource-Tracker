@@ -147,7 +147,7 @@ export function parseMatch(text, fileName = '') {
   const lines = text.split('\n');
   const head = {};
   for (const l of lines) {
-    const m = /^# (oyuncular|ben|zar|satır): (.*)$/.exec(l);
+    const m = /^# (oyuncular|ben|zar|satır|uzantı sürümü): (.*)$/.exec(l);
     if (m) head[m[1]] = m[2];
     const d = /^# colonist maç kaydı — (.*)$/.exec(l);
     if (d) head.tarih = d[1].trim();
@@ -467,6 +467,7 @@ function matchReport(m) {
       (m.winner ? `  ·  kazanan: ${m.winner}` : '  ·  kazanan: (log\'da yok)') +
       `  ·  ${m.rollNo} zar`,
   );
+  if (m.head['uzantı sürümü']) out.push(`uzantı sürümü: ${m.head['uzantı sürümü']}`);
   if (m.karma) out.push(`karma (colonist'in zar dengeleme sistemi): ${m.karma}`);
   if (m.partial) {
     out.push(

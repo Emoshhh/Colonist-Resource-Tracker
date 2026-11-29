@@ -253,3 +253,17 @@ test('karma satırı yoksa null kalır, rapora yazılmaz', () => {
   assert.equal(m.karma, null);
   assert.doesNotMatch(matchReport(m), /karma/i);
 });
+
+test('kayıt başlığındaki uzantı sürümü rapora geçer', () => {
+  const log = `# colonist maç kaydı — 01.01.2026 00:00:00
+# uzantı sürümü: 1.6.2
+# oyuncular: Ali, Veli
+# ben: Veli
+
+--- log ---
+[  10] Ali rolled [zar 2] [zar 3]
+`;
+  const m = parseMatch(log, 'surum');
+  assert.equal(m.head['uzantı sürümü'], '1.6.2');
+  assert.match(matchReport(m), /uzantı sürümü: 1\.6\.2/);
+});
